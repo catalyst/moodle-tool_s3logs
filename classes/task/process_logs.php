@@ -63,15 +63,21 @@ class process_logs extends \core\task\scheduled_task {
      * Returns the name inlcuding path of the file
      * and a file pointer.
      *
+     * When compression is enabled the file is written through the zlib stream
+     * wrapper, so the CSV is gzipped as it is generated. Log records are highly repetitive and typically
+     * compress by an order of magnitude, which cuts the temp disk space, the
+     * upload time and the ongoing S3 storage cost by about the same factor.
+     *
+     * @param bool $compress Whether to gzip the file as it is written.
      * @return array File name and file pointer.
      */
-    private function get_temp_file() {
+    private function get_temp_file(bool $compress = true) {
         // Use a per-request, node-local directory (not $CFG->tempdir, which is shared storage)
         // since this file never needs to be seen by other nodes, and is cleaned up automatically
         // on shutdown even if this task does not complete normally.
         $tempdir = make_request_directory();
         $tempfile = tempnam($tempdir, 's3logs_');
-        $fp = fopen($tempfile, 'w');
+        $fp = fopen(($compress ? 'compress.zlib://' : '') . $tempfile, 'w');
 
         return  [$tempfile, $fp];
     }
@@ -344,25 +350,33 @@ class process_logs extends \core\task\scheduled_task {
     /**
      * Build the S3 object key for an archived batch of records.
      *
-     * Normally {prefix}_{date}_{first}_{last}.csv, but the leading underscore is
-     * omitted when no prefix is configured, e.g. {date}_{first}_{last}.csv. The date
+     * Normally {prefix}_{date}_{first}_{last}.csv.gz, but the leading underscore is
+     * omitted when no prefix is configured, e.g. {date}_{first}_{last}.csv.gz. The date
      * is in ISO 8601 date format (Y-m-d), and is the timecreated of the earliest
      * (oldest) record in the batch, not the time the task ran. The time-of-day
      * component is omitted (events are batched by day, and it avoids colons in the key).
+     * When compression is enabled the file itself is gzipped (see get_temp_file()), hence the .gz suffix.
      *
      * @param string $prefix Configured S3 key prefix, may be empty.
      * @param int $earliesttimecreated Timecreated of the earliest (oldest) record in the batch.
      * @param int $firstrecord ID of the first (oldest) record in the batch.
      * @param int $lastrecord ID of the last (newest) record in the batch.
+     * @param bool $compress Whether the file is gzipped.
      * @return string
      */
-    private function build_keyname(string $prefix, int $earliesttimecreated, int $firstrecord, int $lastrecord): string {
+    private function build_keyname(
+        string $prefix,
+        int $earliesttimecreated,
+        int $firstrecord,
+        int $lastrecord,
+        bool $compress = true
+    ): string {
         $parts = array_filter(
             [$prefix, date('Y-m-d', $earliesttimecreated), $firstrecord, $lastrecord],
             fn($part) => $part !== ''
         );
 
-        return implode('_', $parts) . '.csv';
+        return implode('_', $parts) . ($compress ? '.csv.gz' : '.csv');
     }
 
     /**
@@ -496,7 +510,8 @@ class process_logs extends \core\task\scheduled_task {
         global $DB;
 
         // Get a temp file and write the headers to it.
-        [$tempfile, $fp] = $this->get_temp_file();
+        $compress = !empty($config->compress);
+        [$tempfile, $fp] = $this->get_temp_file($compress);
         $headerwrite = $this->write_file_headers($fp);
         if (!$headerwrite) {
             throw new \moodle_exception('noheaders', 'tool_s3logs', '');
@@ -528,7 +543,7 @@ class process_logs extends \core\task\scheduled_task {
             // Use the actual earliest record's timecreated (rather than the slice's nominal
             // start boundary) so the keyname reflects the real contents of this batch.
             $earliesttimecreated = (int)$DB->get_field('logstore_standard_log', 'timecreated', ['id' => $firstrecord]);
-            $keyname = $this->build_keyname($config->prefix, $earliesttimecreated, $firstrecord, $lastrecord);
+            $keyname = $this->build_keyname($config->prefix, $earliesttimecreated, $firstrecord, $lastrecord, $compress);
 
             $this->report_progress(get_string('progress_extraction_complete', 'tool_s3logs', (object)[
                 'count' => $numrecords,
@@ -546,7 +561,7 @@ class process_logs extends \core\task\scheduled_task {
             ]), $percent);
 
             $s3client = new s3_client();
-            $s3url = $s3client->upload_file($tempfile, $keyname);
+            $s3url = $s3client->upload_file($tempfile, $keyname, $compress ? 'application/gzip' : 'text/csv');
 
             if (!$s3url) {
                 throw new \moodle_exception('s3uploadfailed', 'tool_s3logs', '');
