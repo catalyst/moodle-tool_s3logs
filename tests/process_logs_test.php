@@ -440,7 +440,7 @@ final class process_logs_test extends \advanced_testcase {
         $result = ini_set('memory_limit', (string)(int)ceil(memory_get_usage(true) * 1.2));
         $this->assertNotFalse($result, 'ini_set(memory_limit) must succeed for this test to be valid');
         try {
-            // extract_records() only records the early-exit reason on the task (consumed by
+            // The extract_records() method only records the early-exit reason on the task (consumed by
             // execute() after the progress bar); it doesn't mtrace it itself. Create our own
             // task instance (rather than using invoke_private()) so we can inspect it.
             $task = new process_logs();
