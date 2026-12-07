@@ -105,11 +105,14 @@ class status extends check {
             return '';
         }
 
-        return \html_writer::link(
+        $link = \html_writer::link(
             $consoleurl,
             get_string('viewbucketinconsole', 'tool_s3logs'),
             ['target' => '_blank', 'rel' => 'noopener noreferrer']
         );
+
+        // Block element so the link sits on its own line, spaced from the details and the next check.
+        return \html_writer::div($link, 'mt-2 mb-2');
     }
 
     /**
