@@ -40,6 +40,9 @@ class process_logs extends \core\task\scheduled_task {
      */
     const MIN_SLICE_SECONDS = DAYSECS;
 
+    /** @var int[] Records written per S3 key name during this run. */
+    private array $fileswritten = [];
+
     /**
      * @var ?string Early exit reason (memory/time/interrupt), set by extract_records(); mtraced
      * after the progress bar so it doesn't mess up the bar's output.
@@ -549,6 +552,8 @@ class process_logs extends \core\task\scheduled_task {
                 throw new \moodle_exception('s3uploadfailed', 'tool_s3logs', '');
             }
 
+            $this->fileswritten[$keyname] = $numrecords;
+
             // Delete the processed records from the log table.
             $this->report_progress(get_string('progress_deleting', 'tool_s3logs', $numrecords), $percent);
 
@@ -561,6 +566,20 @@ class process_logs extends \core\task\scheduled_task {
             if (file_exists($tempfile)) {
                 unlink($tempfile);
             }
+        }
+    }
+
+    /**
+     * Prints a persistent summary of the files written (and their record counts), since the
+     * progress bar messages are overwritten as the task runs.
+     */
+    private function output_summary(): void {
+        if (empty($this->fileswritten)) {
+            return;
+        }
+        mtrace('Files written: ' . count($this->fileswritten));
+        foreach ($this->fileswritten as $keyname => $count) {
+            mtrace("  {$keyname}: {$count} records");
         }
     }
 
@@ -646,7 +665,7 @@ class process_logs extends \core\task\scheduled_task {
             $totalprocessed += $this->process_slice($stopat, $slicecutoff, $config, $slicepercent);
 
             if ($this->earlyexitmessage !== null) {
-                // extract_records() hit the time/memory/interrupt limit partway through this
+                // The extract_records() method hit the time/memory/interrupt limit partway through this
                 // slice; stop entirely rather than starting another slice.
                 break;
             }
@@ -663,5 +682,7 @@ class process_logs extends \core\task\scheduled_task {
 
             $slicestart = $slicecutoff;
         }
+
+        $this->output_summary();
     }
 }
