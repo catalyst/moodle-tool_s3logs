@@ -147,8 +147,8 @@ class status extends check {
                 result::WARNING,
                 get_string('maxruntimeexceeded', 'tool_s3logs', format_time($maxruntime)),
                 get_string('maxruntimeexceeded_details', 'tool_s3logs', (object)[
-                    'duration' => (int)round($duration),
-                    'maxruntime' => $maxruntime,
+                    'duration' => format_time((int)round($duration)),
+                    'maxruntime' => format_time($maxruntime),
                 ]) . $consolelink
             );
         }
