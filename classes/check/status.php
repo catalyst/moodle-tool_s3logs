@@ -116,6 +116,25 @@ class status extends check {
     }
 
     /**
+     * How far the archiver is lagging behind the window it should be archiving.
+     *
+     * The lag is the gap between the archive threshold (now minus the maximum log age) and the
+     * oldest log record that is still eligible for archiving but hasn't been archived yet.
+     *
+     * @return array [lag in seconds, timecreated of the oldest eligible record], or [0, null] if there is no backlog.
+     */
+    private function get_backlog(): array {
+        $config = get_config('tool_s3logs');
+        $maxage = (int)$config->maxlogage;
+        $oldest = (new process_logs())->get_eligible_start_time($maxage, $config);
+        if ($oldest === null) {
+            return [0, null];
+        }
+
+        return [max(0, time() - $maxage - $oldest), $oldest];
+    }
+
+    /**
      * Check whether the last run of the archiving task hit its configured maximum runtime.
      *
      * @param string $consolelink HTML chunk with a link to the bucket in the AWS console, appended to the details.
@@ -146,14 +165,22 @@ class status extends check {
         $duration = $lastrun->timeend - $lastrun->timestart;
 
         if ($duration >= $maxruntime) {
-            return new result(
-                result::WARNING,
-                get_string('maxruntimeexceeded', 'tool_s3logs', format_time($maxruntime)),
-                get_string('maxruntimeexceeded_details', 'tool_s3logs', (object)[
-                    'duration' => format_time((int)round($duration)),
-                    'maxruntime' => format_time($maxruntime),
-                ]) . $consolelink
-            );
+            $details = get_string('maxruntimeexceeded_details', 'tool_s3logs', (object)[
+                'duration' => format_time((int)round($duration)),
+                'maxruntime' => format_time($maxruntime),
+            ]);
+            $summary = get_string('maxruntimeexceeded', 'tool_s3logs', format_time($maxruntime));
+
+            [$lag, $oldest] = $this->get_backlog();
+            if ($lag > 0) {
+                $summary .= ' ' . get_string('maxruntimeexceeded_lagging', 'tool_s3logs', format_time($lag));
+                $details .= ' ' . get_string('maxruntimeexceeded_backlog', 'tool_s3logs', (object)[
+                    'oldest' => userdate($oldest),
+                    'lag' => format_time($lag),
+                ]);
+            }
+
+            return new result(result::WARNING, $summary, $details . $consolelink);
         }
 
         return null;

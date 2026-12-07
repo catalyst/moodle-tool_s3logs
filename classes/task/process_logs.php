@@ -149,7 +149,7 @@ class process_logs extends \core\task\scheduled_task {
      * @param object $config Plugin config.
      * @return ?int Timecreated of the oldest eligible record, or null if there are none.
      */
-    private function get_eligible_start_time($interval, $config): ?int {
+    public function get_eligible_start_time($interval, $config): ?int {
         global $DB;
 
         $threshold = time() - $interval;
