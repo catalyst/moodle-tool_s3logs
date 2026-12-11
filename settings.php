@@ -62,6 +62,13 @@ if ($hassiteconfig) {
             '86400'
         ));
 
+        $settings->add(new admin_setting_configcheckbox(
+            'tool_s3logs/compress',
+            get_string('compress', 'tool_s3logs'),
+            get_string('compress_desc', 'tool_s3logs'),
+            1
+        ));
+
         // Log Archive settings.
         $settings->add(new admin_setting_heading(
             'tool_s3logs_archive',

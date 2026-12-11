@@ -57,5 +57,15 @@ function xmldb_tool_s3logs_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026052910, 'tool', 's3logs');
     }
 
+    if ($oldversion < 2026052916) {
+        // Compression is a new setting which defaults on for new installs. Existing sites were
+        // not compressing, so explicitly keep it off for them.
+        if (get_config('tool_s3logs', 'compress') === false) {
+            set_config('compress', 0, 'tool_s3logs');
+        }
+
+        upgrade_plugin_savepoint(true, 2026052916, 'tool', 's3logs');
+    }
+
     return true;
 }
