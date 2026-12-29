@@ -16,6 +16,7 @@
 
 namespace tool_s3logs;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use tool_s3logs\task\process_logs;
 
 /**
@@ -25,8 +26,8 @@ use tool_s3logs\task\process_logs;
  * @category   test
  * @copyright  Catalyst IT
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \tool_s3logs\task\process_logs
  */
+#[CoversClass(process_logs::class)]
 final class process_logs_test extends \advanced_testcase {
     /** @var int 18 months in seconds (plugin default max log age). */
     private const DEFAULT_INTERVAL = 60 * 60 * 24 * 30 * 18;
@@ -66,26 +67,21 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * Various tests for the courseids and the coursefiltermode settings.
      *
-     * @param string $courseids          The courseids setting value to test.
-     * @param string $coursefiltermode   The coursefiltermode setting value to test.
-     * @param string $expectedsql        The expected SQL snippet returned by get_course_filter
-     * @param array  $expectedparams     The expected params array returned by get_course_filter_sql.
-     *
-     * @dataProvider get_course_filter_sql_provider
-     * @covers \tool_s3logs\task\process_logs::get_course_filter_sql
+     * Iterates the provider cases directly so they run on PHPUnit 9.6 (Moodle 4.5) as well.
      */
-    public function test_get_course_filter_sql($courseids, $coursefiltermode, $expectedsql, $expectedparams): void {
-        $config = (object)['courseids' => $courseids, 'coursefiltermode' => $coursefiltermode];
-        [$sql, $params] = $this->invoke_private('get_course_filter_sql', [$config]);
+    public function test_get_course_filter_sql(): void {
+        foreach (self::get_course_filter_sql_provider() as $casename => $case) {
+            [$courseids, $coursefiltermode, $expectedsql, $expectedparams] = $case;
+            $config = (object)['courseids' => $courseids, 'coursefiltermode' => $coursefiltermode];
+            [$sql, $params] = $this->invoke_private('get_course_filter_sql', [$config]);
 
-        $this->assertSame($expectedsql, $sql);
-        $this->assertSame($expectedparams, $params);
+            $this->assertSame($expectedsql, $sql, 'Case ' . $casename);
+            $this->assertSame($expectedparams, $params, 'Case ' . $casename);
+        }
     }
 
     /**
      * With no course filter, all sufficiently old records are extracted.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
      */
     public function test_extract_records_returns_all_old_logs(): void {
         global $DB;
@@ -131,8 +127,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * Records newer than the max-age threshold are never extracted.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
      */
     public function test_extract_records_excludes_recent_logs(): void {
         global $DB;
@@ -166,9 +160,6 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * Include filter: only records matching the listed course IDs are extracted.
      * Primary use case: courseid = 0 targets logs outside any course context.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
-     * @covers \tool_s3logs\task\process_logs::get_course_filter_sql
      */
     public function test_extract_records_include_filter_targets_courseid_zero(): void {
         global $DB;
@@ -206,9 +197,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * Include filter with multiple course IDs extracts all matching records.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
-     * @covers \tool_s3logs\task\process_logs::get_course_filter_sql
      */
     public function test_extract_records_include_filter_multiple_courses(): void {
         global $DB;
@@ -247,9 +235,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * Exclude filter: records matching the listed course IDs are skipped.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
-     * @covers \tool_s3logs\task\process_logs::get_course_filter_sql
      */
     public function test_extract_records_exclude_course_filter(): void {
         global $DB;
@@ -288,9 +273,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * All-non-numeric courseids drops the filter — all old records are returned.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
-     * @covers \tool_s3logs\task\process_logs::get_course_filter_sql
      */
     public function test_extract_records_non_numeric_courseids_returns_all(): void {
         global $DB;
@@ -330,8 +312,6 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * The S3 keyname is {prefix}_{date}_{first}_{last}.csv.gz, where {date} is the
      * earliest record's timecreated, not the time the task ran.
-     *
-     * @covers \tool_s3logs\task\process_logs::build_keyname
      */
     public function test_keyname_uses_configured_prefix(): void {
         $earliest = strtotime('2024-03-15 10:00:00');
@@ -351,8 +331,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * has_memory_exceeded returns true when current usage is already above the 80% threshold.
-     *
-     * @covers \tool_s3logs\task\process_logs::has_memory_exceeded
      */
     public function test_has_memory_exceeded_returns_true_above_threshold(): void {
         $original = ini_get('memory_limit');
@@ -370,8 +348,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * has_memory_exceeded returns false when current usage is well below the 80% threshold.
-     *
-     * @covers \tool_s3logs\task\process_logs::has_memory_exceeded
      */
     public function test_has_memory_exceeded_returns_false_below_threshold(): void {
         $original = ini_get('memory_limit');
@@ -389,8 +365,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * has_memory_exceeded returns false when the PHP memory limit is unlimited (-1).
-     *
-     * @covers \tool_s3logs\task\process_logs::has_memory_exceeded
      */
     public function test_has_memory_exceeded_returns_false_when_unlimited(): void {
         $original = ini_get('memory_limit');
@@ -408,9 +382,6 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * extract_records stops early and records an early-exit reason (surfaced via mtrace by
      * execute(), after the progress bar) when the memory threshold is exceeded.
-     *
-     * @covers \tool_s3logs\task\process_logs::extract_records
-     * @covers \tool_s3logs\task\process_logs::has_memory_exceeded
      */
     public function test_extract_records_stops_on_memory_exceeded(): void {
         global $DB;
@@ -463,8 +434,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * An empty prefix omits the leading underscore, rather than leaving a stray one behind.
-     *
-     * @covers \tool_s3logs\task\process_logs::build_keyname
      */
     public function test_keyname_with_empty_prefix(): void {
         $earliest = strtotime('2024-03-15 10:00:00');
@@ -479,8 +448,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * vacuum_logstore does nothing and produces no output when the setting is disabled.
-     *
-     * @covers \tool_s3logs\task\process_logs::vacuum_logstore
      */
     public function test_vacuum_logstore_disabled_does_nothing(): void {
         $this->resetAfterTest();
@@ -496,8 +463,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * vacuum_logstore silently skips on non-PostgreSQL databases even when enabled.
-     *
-     * @covers \tool_s3logs\task\process_logs::vacuum_logstore
      */
     public function test_vacuum_logstore_skips_on_non_postgres(): void {
         global $DB;
@@ -519,8 +484,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * vacuum_logstore issues VACUUM and traces progress on PostgreSQL when enabled.
-     *
-     * @covers \tool_s3logs\task\process_logs::vacuum_logstore
      */
     public function test_vacuum_logstore_runs_on_postgres(): void {
         global $DB;
@@ -562,8 +525,6 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * get_slice_cutoff uses the task's own cron schedule to size the slice: the end of the
      * slice is the next time the task would have run after the slice's start.
-     *
-     * @covers \tool_s3logs\task\process_logs::get_slice_cutoff
      */
     public function test_get_slice_cutoff_uses_cron_schedule(): void {
         $task = new process_logs();
@@ -587,8 +548,6 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * get_slice_cutoff never returns a time later than the overall archive threshold, even
      * when the next scheduled run is further away than that.
-     *
-     * @covers \tool_s3logs\task\process_logs::get_slice_cutoff
      */
     public function test_get_slice_cutoff_caps_to_rangeend(): void {
         $task = new process_logs();
@@ -611,8 +570,6 @@ final class process_logs_test extends \advanced_testcase {
     /**
      * get_slice_cutoff falls back to the overall archive threshold if the schedule would
      * not otherwise make forward progress, to guarantee the backlog loop cannot stall.
-     *
-     * @covers \tool_s3logs\task\process_logs::get_slice_cutoff
      */
     public function test_get_slice_cutoff_safety_net_when_schedule_does_not_advance(): void {
         $slicestart = strtotime('2024-01-01 10:00:00');
@@ -642,8 +599,6 @@ final class process_logs_test extends \advanced_testcase {
      * get_slice_cutoff falls back to whole calendar-day slices when the task's schedule runs
      * more than once a day (e.g. hourly), so a large backlog is still broken up into
      * sensible daily files rather than one file per run.
-     *
-     * @covers \tool_s3logs\task\process_logs::get_slice_cutoff
      */
     public function test_get_slice_cutoff_falls_back_to_daily_for_sub_daily_schedule(): void {
         $task = new process_logs();
@@ -666,8 +621,6 @@ final class process_logs_test extends \advanced_testcase {
 
     /**
      * get_slice_cutoff's daily fallback still respects the overall archive threshold.
-     *
-     * @covers \tool_s3logs\task\process_logs::get_slice_cutoff
      */
     public function test_get_slice_cutoff_sub_daily_schedule_still_caps_to_rangeend(): void {
         $task = new process_logs();
@@ -690,8 +643,6 @@ final class process_logs_test extends \advanced_testcase {
      * get_slice_cutoff does not apply the daily fallback for schedules that already run at
      * (or slower than) daily frequency, even if the very first step from an arbitrary
      * $slicestart happens to be less than 24 hours away.
-     *
-     * @covers \tool_s3logs\task\process_logs::get_slice_cutoff
      */
     public function test_get_slice_cutoff_does_not_bump_steady_state_daily_schedule(): void {
         $task = new process_logs();
